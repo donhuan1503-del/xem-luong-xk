@@ -122,6 +122,7 @@ select.inp{padding-right:28px}
 .empty{padding:40px 20px;text-align:center;color:#98a2b3}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#f2f4f7;color:#475467;white-space:nowrap}
 .b-green{background:#dcfce7;color:#15803d}
+.rw-nghi td{background:#f1f5f9;color:#94a3b8}.rw-nghi td b{color:#94a3b8}.rw-sep td{background:#e0e7ff;color:#1e3a8a;font-weight:700;letter-spacing:.3px;padding:7px 12px;border-top:2px solid #94a3b8}.rw-sep.nghi td{}
 .b-red{background:#fee2e2;color:#b91c1c}
 .b-amber{background:#fef3c7;color:#b45309}
 .b-blue{background:#dbeafe;color:#1d4ed8}
@@ -658,8 +659,11 @@ function table(el, cfg) {
       const sv = r => c.sortVal ? c.sortVal(r) : colText(c, r);
       rows.sort((a, b) => { const x = sv(a), y = sv(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'vi')) * st.dir; });
     }
+    if (cfg.nhom) { const g0 = rows.filter(r => !cfg.nhom(r).n), g1 = rows.filter(r => cfg.nhom(r).n); rows = g0.concat(g1); }
     const view = pageSlice(st, rows);
-    tbody.innerHTML = view.length ? view.map(r => `<tr class="${cfg.rowClass ? cfg.rowClass(r) : ''} ${cfg.onRow ? 'click' : ''}" data-rid="${esc(r.id)}">${cols.map(c => `<td class="${al(c)} ${c.cls || ''}">${cellHTML(c, r)}</td>`).join('')}${cfg.actions ? `<td class="act">${cfg.actions(r)}</td>` : ''}</tr>`).join('')
+    const sepRow = (t, n) => `<tr class="rw-sep"><td colspan="${cols.length + (cfg.actions ? 1 : 0)}">${t} (${n})</td></tr>`;
+    const nhomHTML = (r, i) => { if (!cfg.nhom) return ''; const g = cfg.nhom(r), pr = i ? cfg.nhom(view[i - 1]) : null; return !pr || pr.n !== g.n ? sepRow(g.ten, rows.filter(x => cfg.nhom(x).n === g.n).length) : ''; };
+    tbody.innerHTML = view.length ? view.map((r, i) => nhomHTML(r, i) + `<tr class="${cfg.rowClass ? cfg.rowClass(r) : ''} ${cfg.onRow ? 'click' : ''}" data-rid="${esc(r.id)}">${cols.map(c => `<td class="${al(c)} ${c.cls || ''}">${cellHTML(c, r)}</td>`).join('')}${cfg.actions ? `<td class="act">${cfg.actions(r)}</td>` : ''}</tr>`).join('')
       : `<tr><td colspan="${cols.length + (cfg.actions ? 1 : 0)}"><div class="empty">${cfg.empty || 'Chưa có dữ liệu'}</div></td></tr>`;
     if (cols.some(c => c.sum) && rows.length) {
       tfoot.innerHTML = `<tr>${cols.map((c, i) => `<td class="${al(c)}">${c.sum ? (c.fmt === 'num' ? F.num(sum(rows, r => colText(c, r)), c.dec ?? 1) : F.money(sum(rows, r => colText(c, r)))) : i === 0 ? 'Tổng cộng' : ''}</td>`).join('')}${cfg.actions ? '<td></td>' : ''}</tr>`;
@@ -4163,6 +4167,10 @@ function hdXuat(e) {
     }
   });
 }
+const EMF = { tt: 'all', ids: null, open: false };
+const emRows = () => CO().emps.filter(e => (EMF.tt === 'all' || (EMF.tt === 'nghi') === daNghi(e)) && (!EMF.ids || EMF.ids.has(e.id)));
+const daNghi = e => !!e.ngayNghi && String(e.ngayNghi).slice(0, 10) <= D.today();
+const daNghi_nhom = e => daNghi(e) ? { n: 1, ten: 'NHÂN SỰ ĐÃ NGHỈ VIỆC' } : { n: 0, ten: 'NHÂN SỰ ĐANG LÀM VIỆC' };
 const EMCOLS = [{ key: 'ma', label: 'Mã' }, { key: 'ten', label: 'Họ và tên' }, { key: 'cccd', label: 'CCCD' }, { key: 'loaiHd', label: 'Loại hợp đồng', render: r => loaiBadge(r.loaiHd), xval: r => r.loaiHd }, { key: 'tuNgay', label: 'Từ ngày', fmt: 'date' }, { key: 'denNgay', label: 'Đến ngày', fmt: 'date' },
   { key: 'luongCb', label: 'Lương cơ bản', fmt: 'money', sum: 1 }, { key: 'anCa', label: 'Phụ cấp ăn', fmt: 'money', sum: 1 }, { key: 'phuCapKhac', label: 'Phụ cấp khác', fmt: 'money' }, { key: 'luongBh', label: 'Lương đóng BHXH', fmt: 'money' }, { key: 'npt', label: 'Người phụ thuộc', fmt: 'num', dec: 0 }, { key: 'ngayTangBh', label: 'Ngày báo tăng BHXH', fmt: 'date' }, { key: 'soBhxh', label: 'Số sổ BHXH' }, { key: 'ngayNghi', label: 'Ngày nghỉ việc', fmt: 'date' }, { key: 'thieu', label: 'Cần bổ sung' }];
 Object.assign(ACT, {
@@ -4194,12 +4202,27 @@ const vEmp = {
   tools: () => coTools() + `<button class="btn" data-act="emTang" data-tip="Cập nhật ngày bắt đầu hợp đồng theo ngày báo tăng trên phần mềm BHXH">${ic('shield')} Nhập ngày tăng BHXH</button><button class="btn" data-act="emImp">${ic('upload')} Nhập từ Excel</button><button class="btn pri" data-act="emAdd">${ic('plus')} Thêm nhân viên</button>`, after: coAfter,
   render(el) {
     App.subtitle = shortName(curCo().ten);
-    el.innerHTML = (CO().emps.length ? '' : hintBox('Công ty này chưa có nhân viên. Bấm "Thêm nhân viên" hoặc nhập từ Excel.')) + '<div id="emTbl"></div>';
-    table($('#emTbl', el), { id: 'em', columns: EMCOLS, rows: CO().emps, onRow: r => emForm(CO().emps.find(x => x.id === r.id)), empty: 'Chưa có nhân viên', pageSize: 30,
+    const all = CO().emps, F0 = EMF, sel = F0.ids;
+    const rowsF = emRows(), nSel = sel ? sel.size : all.length;
+    const opts = [['all', 'Tất cả (đang làm + đã nghỉ)'], ['dang', 'Chỉ đang làm việc'], ['nghi', 'Chỉ đã nghỉ việc']].map(([v, t]) => `<option value="${v}" ${F0.tt === v ? 'selected' : ''}>${t}</option>`).join('');
+    const ds = all.map(e => `<label style="display:flex;gap:8px;align-items:center;padding:4px 6px;cursor:pointer;${daNghi(e) ? 'color:#94a3b8' : ''}"><input type="checkbox" data-eid="${e.id}" ${!sel || sel.has(e.id) ? 'checked' : ''}> ${esc(e.ma)} - ${esc(e.ten)}${daNghi(e) ? ' (đã nghỉ)' : ''}</label>`).join('');
+    el.innerHTML = (all.length ? '' : hintBox('Công ty này chưa có nhân viên. Bấm "Thêm nhân viên" hoặc nhập từ Excel.'))
+      + `<div class="tbl-card" style="padding:10px 12px;margin-bottom:10px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start"><select class="inp" id="emTt" style="width:auto">${opts}</select>
+        <details id="emSel" ${F0.open ? 'open' : ''} style="position:relative"><summary class="btn" style="list-style:none;cursor:pointer">Lọc theo nhân viên (${nSel}/${all.length})</summary><div style="position:absolute;z-index:20;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px #0003;min-width:280px;max-height:320px;overflow:auto;padding:8px"><div style="display:flex;gap:6px;margin-bottom:6px"><button class="btn" id="emAll" type="button">Chọn hết</button><button class="btn" id="emNone" type="button">Bỏ chọn hết</button></div>${ds}</div></details>
+        <button class="btn" id="emClr" type="button">Xóa lọc</button><span style="align-self:center;color:#64748b;font-size:13px">Đang hiển thị ${rowsF.length}/${all.length} người</span></div><div id="emTbl"></div>`;
+    const again = () => vEmp.render(el);
+    $('#emTt', el).onchange = e => { F0.tt = e.target.value; F0.open = false; again(); };
+    $('#emSel', el).addEventListener('toggle', e => { F0.open = e.target.open; });
+    const setIds = ids => { F0.ids = ids.size === all.length ? null : ids; F0.open = true; again(); };
+    $$('[data-eid]', el).forEach(c => c.onchange = () => setIds(new Set($$('[data-eid]', el).filter(x => x.checked).map(x => x.dataset.eid))));
+    $('#emAll', el).onclick = () => setIds(new Set(all.map(e => e.id)));
+    $('#emNone', el).onclick = () => { F0.ids = new Set(); F0.open = true; again(); };
+    $('#emClr', el).onclick = () => { F0.ids = null; F0.tt = 'all'; F0.open = false; again(); };
+    table($('#emTbl', el), { id: 'em', columns: EMCOLS, rows: rowsF, nhom: daNghi_nhom, rowClass: r => daNghi(r) ? 'rw-nghi' : '', onRow: r => emForm(CO().emps.find(x => x.id === r.id)), empty: 'Không có nhân viên phù hợp bộ lọc', pageSize: 30,
       actions: r => rowBtns(r.id, 'emEdit', 'emDel', `<button class="ibtn" data-act="hdGo" data-id="${r.id}" data-tip="Xuất hợp đồng lao động">${ic('file')}</button>`) });
   },
-  excel() { XLSX.save('Nhan_su_' + slugName(shortName(curCo().ten)) + '_' + stamp(), [xSheet('Nhân sự', 'DANH SÁCH NHÂN SỰ', EMCOLS, CO().emps)]); },
-  print() { Print.report({ title: 'Danh sách nhân sự', cols: EMCOLS.map(c => ({ ...c, render: null })), rows: CO().emps, landscape: true, signs: ['Người lập biểu', 'Giám đốc'] }); }
+  excel() { XLSX.save('Nhan_su_' + slugName(shortName(curCo().ten)) + '_' + stamp(), [xSheet('Nhân sự', 'DANH SÁCH NHÂN SỰ', EMCOLS, emRows())]); },
+  print() { Print.report({ title: 'Danh sách nhân sự', cols: EMCOLS.map(c => ({ ...c, render: null })), rows: emRows(), landscape: true, signs: ['Người lập biểu', 'Giám đốc'] }); }
 };
 
 /* ---------- Tab 2: Chấm công ---------- */
@@ -4464,13 +4487,134 @@ const vSet = {
   }
 };
 
+/* ---------- Tab: Người phụ thuộc & Đăng ký MST cá nhân (bổ sung 07/12/2026) ---------- */
+const DEPS = () => (CO().deps = CO().deps || []);
+const QUAN_HE = ['Con', 'Vợ / chồng', 'Cha', 'Mẹ', 'Anh / chị / em', 'Khác'];
+const TT_MST = ['Chưa có MST', 'Đã nộp hồ sơ, chờ cấp', 'Đã có MST'];
+const empLabel = e => e.ma + ' - ' + e.ten;
+const tuoiTu = ns => ns ? Math.floor(D.diff(D.today(), ns) / 365.25) : null;
+const ptHieuLuc = p => p.dkGt && (!p.tuThang || String(p.tuThang).slice(0, 7) <= D.ymNow()) && (!p.denThang || String(p.denThang).slice(0, 7) >= D.ymNow());
+function ptCanhBao(p) {
+  const w = [], t = tuoiTu(p.ngaySinh);
+  if (!p.cccd && !p.gks) w.push('Thiếu CCCD hoặc giấy khai sinh');
+  if (!p.mst) w.push('Chưa có MST');
+  if (!p.dkGt) w.push('Chưa đăng ký giảm trừ (mẫu 07/ĐK-NPT-TNCN)');
+  if (p.denThang && String(p.denThang).slice(0, 7) < D.ymNow()) w.push('Đã hết thời hạn giảm trừ');
+  if (p.quanHe === 'Con' && t != null && t >= 18) w.push('Con từ 18 tuổi: chỉ giảm trừ khi đang học hoặc khuyết tật, kiểm tra hồ sơ');
+  if (!p.ngaySinh) w.push('Thiếu ngày sinh');
+  return w;
+}
+function syncNpt() {                                   // số người phụ thuộc của NLĐ = số người đã đăng ký giảm trừ và còn hiệu lực
+  const dem = {}; DEPS().forEach(p => { if (p.empId) dem[p.empId] = (dem[p.empId] || 0) + (ptHieuLuc(p) ? 1 : 0); });
+  let n = 0; CO().emps.forEach(e => { if (e.id in dem && +e.npt !== dem[e.id]) { e.npt = dem[e.id]; n++; } }); return n;
+}
+const PT_FIELDS = [
+  { type: 'section', label: 'Người lao động nuôi dưỡng' },
+  { key: 'nld', label: 'Người lao động', type: 'select', options: () => CO().emps.map(empLabel), required: true, full: true },
+  { type: 'section', label: 'Thông tin người phụ thuộc' },
+  { key: 'ten', label: 'Họ và tên', required: true }, { key: 'quanHe', label: 'Quan hệ với NLĐ', type: 'select', options: QUAN_HE },
+  { key: 'ngaySinh', label: 'Ngày sinh', type: 'date' }, { key: 'cccd', label: 'CCCD / số định danh' },
+  { key: 'gks', label: 'Giấy khai sinh / hộ chiếu (số, quyển số, nơi đăng ký) nếu chưa có CCCD', full: true },
+  { key: 'diaChi', label: 'Địa chỉ thường trú', full: true },
+  { type: 'section', label: 'Mã số thuế và giảm trừ gia cảnh' },
+  { key: 'mst', label: 'MST của người phụ thuộc' }, { key: 'ttMst', label: 'Tình trạng MST', type: 'select', options: TT_MST },
+  { key: 'dkGt', label: 'Đã đăng ký giảm trừ gia cảnh (07/ĐK-NPT-TNCN)', type: 'checkbox', full: true },
+  { key: 'tuThang', label: 'Tính giảm trừ từ tháng', type: 'date' }, { key: 'denThang', label: 'Đến tháng (để trống nếu còn)', type: 'date' },
+  { key: 'ghiChu', label: 'Ghi chú (đang đi học, khuyết tật, không có thu nhập...)', full: true }
+];
+function ptForm(rec) {
+  const isNew = !rec, e0 = rec && CO().emps.find(x => x.id === rec.empId);
+  Form.open({
+    title: isNew ? 'Thêm người phụ thuộc' : 'Sửa người phụ thuộc', fields: PT_FIELDS, width: 760, cols: 2,
+    value: rec ? { ...rec, nld: e0 ? empLabel(e0) : '' } : { quanHe: 'Con', ttMst: TT_MST[0], dkGt: false, tuThang: D.today().slice(0, 7) + '-01' },
+    onSave: d => {
+      const e = CO().emps.find(x => empLabel(x) === d.nld); if (!e) { toast('Chọn người lao động', 'err'); return false; }
+      if (d.mst && d.ttMst !== TT_MST[2]) d.ttMst = TT_MST[2];
+      const o = { ...d, empId: e.id }; delete o.nld;
+      if (isNew) DEPS().push({ id: uid(), ...o }); else Object.assign(rec, o);
+      syncNpt(); App.changed(); toast('Đã lưu. Số người phụ thuộc của ' + esc(e.ten) + ' đã cập nhật theo số người đủ điều kiện', 'ok', 5000);
+    },
+    onDelete: isNew ? null : () => { CO().deps = DEPS().filter(x => x !== rec); syncNpt(); App.changed(); }
+  });
+}
+const PTCOLS = [
+  { key: 'nldTen', label: 'Người lao động', render: r => esc(r.nldTen) }, { key: 'ten', label: 'Người phụ thuộc' }, { key: 'quanHe', label: 'Quan hệ' },
+  { key: 'ngaySinh', label: 'Ngày sinh', fmt: 'date' }, { key: 'tuoi', label: 'Tuổi', fmt: 'num', dec: 0 }, { key: 'cccd', label: 'CCCD' }, { key: 'mst', label: 'MST' },
+  { key: 'ttMst', label: 'Tình trạng MST', render: r => `<span class="badge ${r.mst ? 'b-green' : 'b-amber'}">${esc(r.mst ? 'Đã có MST' : r.ttMst || TT_MST[0])}</span>`, xval: r => r.mst ? 'Đã có MST' : r.ttMst },
+  { key: 'gt', label: 'Giảm trừ', render: r => `<span class="badge ${r.hl ? 'b-green' : 'b-red'}">${r.hl ? 'Đang giảm trừ' : (r.dkGt ? 'Hết hạn / chưa đến kỳ' : 'Chưa đăng ký')}</span>`, xval: r => r.hl ? 'Đang giảm trừ' : (r.dkGt ? 'Hết hạn / chưa đến kỳ' : 'Chưa đăng ký') },
+  { key: 'tuThang', label: 'Từ tháng', fmt: 'date' }, { key: 'denThang', label: 'Đến tháng', fmt: 'date' },
+  { key: 'cb', label: 'Cần xử lý', render: r => esc(r.cb), xval: r => r.cb }
+];
+const ptRows = () => DEPS().map(p => { const e = CO().emps.find(x => x.id === p.empId); return { ...p, nldTen: e ? empLabel(e) : '(đã xóa NLĐ)', tuoi: tuoiTu(p.ngaySinh), hl: ptHieuLuc(p), cb: ptCanhBao(p).join('; ') }; });
+Object.assign(ACT, {
+  ptAdd: () => { if (!CO().emps.length) { toast('Chưa có người lao động, hãy thêm ở Hồ sơ nhân sự', 'err'); return; } ptForm(null); },
+  ptEdit: d => ptForm(DEPS().find(x => x.id === d.id)),
+  ptDel: async d => { if (await Modal.confirm('Xóa người phụ thuộc này?', { ok: 'Xóa', danger: true })) { CO().deps = DEPS().filter(x => x.id !== d.id); syncNpt(); App.changed(); } },
+  ptSync: () => { const n = syncNpt(); App.changed(); toast(n ? `Đã cập nhật số người phụ thuộc cho ${n} người lao động` : 'Số người phụ thuộc đã khớp, không cần cập nhật', 'ok'); },
+  ptImp: () => importDialog({
+    title: 'Nhập người phụ thuộc từ Excel', hint: 'Ghép người lao động theo CCCD hoặc họ tên. Mỗi dòng 1 người phụ thuộc.',
+    cols: ['CCCD / Họ tên NLĐ', 'Họ tên người phụ thuộc', 'Quan hệ (Con, Vợ / chồng, Cha, Mẹ...)', 'Ngày sinh', 'CCCD NPT', 'MST NPT', 'Giấy khai sinh', 'Từ tháng'],
+    map: r => { const k = pText(r[0]), ten = pText(r[1]); if (!k || !ten) return null; const e = CO().emps.find(y => (y.cccd && y.cccd === k) || nameKey(y.ten) === nameKey(k)); if (!e) return null;
+      const q = pText(r[2]); return { empId: e.id, ten, quanHe: QUAN_HE.find(x => x.toLowerCase() === q.toLowerCase()) || (/vợ|chồng/i.test(q) ? QUAN_HE[1] : q || 'Con'), ngaySinh: pDate(r[3]), cccd: pText(r[4]), mst: pText(r[5]), ttMst: pText(r[5]) ? TT_MST[2] : TT_MST[0], gks: pText(r[6]), dkGt: true, tuThang: pDate(r[7]) || D.today().slice(0, 7) + '-01' }; },
+    onDone: list => { list.forEach(x => DEPS().push({ id: uid(), ...x })); syncNpt(); App.changed(); }
+  })
+});
+const vPt = {
+  title: 'Theo dõi người phụ thuộc', menu: 'Người phụ thuộc', label: 'Người phụ thuộc', icon: 'users', desc: 'Danh sách người phụ thuộc của từng người lao động: MST, đăng ký giảm trừ gia cảnh, thời hạn và cảnh báo cần xử lý',
+  tools: () => coTools() + `<button class="btn" data-act="ptSync" data-tip="Ghi số người đủ điều kiện giảm trừ vào hồ sơ nhân sự (dùng để tính thuế TNCN)">${ic('shield')} Cập nhật số NPT vào hồ sơ</button><button class="btn" data-act="ptImp">${ic('upload')} Nhập từ Excel</button><button class="btn pri" data-act="ptAdd">${ic('plus')} Thêm người phụ thuộc</button>`, after: coAfter,
+  render(el) {
+    App.subtitle = shortName(curCo().ten);
+    const rows = ptRows(), ok = rows.filter(r => r.hl).length, thieuMst = rows.filter(r => !r.mst).length, chuaDk = rows.filter(r => !r.dkGt).length, het = rows.filter(r => r.dkGt && !r.hl).length;
+    const lech = CO().emps.filter(e => { const n = rows.filter(r => r.empId === e.id && r.hl).length; return rows.some(r => r.empId === e.id) && +e.npt !== n; }).length;
+    el.innerHTML = `<div class="grid cols-4" style="margin-bottom:12px">${card('Tổng người phụ thuộc', `<b style="font-size:24px">${rows.length}</b>`)}${card('Đang được giảm trừ', `<b style="font-size:24px;color:#15803d">${ok}</b>`)}${card('Chưa có MST', `<b style="font-size:24px;color:#b45309">${thieuMst}</b>`, { sub: 'vào mục Đăng ký MST' })}${card('Chưa đăng ký giảm trừ / hết hạn', `<b style="font-size:24px;color:#b91c1c">${chuaDk + het}</b>`)}</div>`
+      + (lech ? hintBox(`Có <b>${lech}</b> người lao động có số "Người phụ thuộc" trong hồ sơ nhân sự khác số người đủ điều kiện ở đây. Bấm "Cập nhật số NPT vào hồ sơ" để tính thuế TNCN đúng.`) : '')
+      + (rows.length ? '' : hintBox('Chưa có người phụ thuộc. Bấm "Thêm người phụ thuộc" hoặc nhập từ Excel.')) + '<div id="ptTbl"></div>';
+    table($('#ptTbl', el), { id: 'pt', columns: PTCOLS, rows, onRow: r => ptForm(DEPS().find(x => x.id === r.id)), empty: 'Chưa có người phụ thuộc', pageSize: 30, actions: r => rowBtns(r.id, 'ptEdit', 'ptDel') });
+  },
+  excel() { XLSX.save('Nguoi_phu_thuoc_' + slugName(shortName(curCo().ten)) + '_' + stamp(), [xSheet('Người phụ thuộc', 'THEO DÕI NGƯỜI PHỤ THUỘC', PTCOLS, ptRows())]); },
+  print() { Print.report({ title: 'Theo dõi người phụ thuộc', cols: PTCOLS.map(c => ({ ...c, render: null })), rows: ptRows(), landscape: true, signs: ['Người lập biểu', 'Giám đốc'] }); }
+};
+
+/* Đăng ký MST cá nhân: lập sẵn hồ sơ; nộp trên cổng thuế/dịch vụ công (cần xác thực VNeID, OTP, không gửi tự động được) */
+const DIA_CHI_CT = () => (curCo().diaChi || '');
+function mstRows() {
+  const out = [];
+  CO().emps.forEach(e => { if (!e.mst) out.push({ loai: 'Người lao động', ten: e.ten, nld: '', ngaySinh: e.ngaySinh, cccd: e.cccd, ngayCap: e.ngayCap, noiCap: e.noiCap, diaChi: e.diaChi, gks: '', tt: e.mstTt || TT_MST[0], _e: e.id }); });
+  DEPS().forEach(p => { if (!p.mst) { const e = CO().emps.find(x => x.id === p.empId); out.push({ loai: 'Người phụ thuộc (' + (p.quanHe || '') + ')', ten: p.ten, nld: e ? empLabel(e) : '', nldMst: e ? e.mst : '', ngaySinh: p.ngaySinh, cccd: p.cccd, ngayCap: '', noiCap: '', diaChi: p.diaChi || (e && e.diaChi) || '', gks: p.gks, tt: p.ttMst || TT_MST[0], _p: p.id }); } });
+  return out;
+}
+const MSTCOLS = [{ key: 'loai', label: 'Đối tượng' }, { key: 'ten', label: 'Họ và tên' }, { key: 'nld', label: 'Người lao động (nếu là NPT)' }, { key: 'ngaySinh', label: 'Ngày sinh', fmt: 'date' }, { key: 'cccd', label: 'CCCD' }, { key: 'gks', label: 'Giấy khai sinh' }, { key: 'diaChi', label: 'Địa chỉ' },
+  { key: 'thieu', label: 'Còn thiếu để nộp hồ sơ', render: r => esc(r.thieu), xval: r => r.thieu }, { key: 'tt', label: 'Tình trạng', render: r => `<span class="badge b-amber">${esc(r.tt)}</span>`, xval: r => r.tt }];
+const mstThieu = r => [!r.ten && 'họ tên', !r.ngaySinh && 'ngày sinh', !(r.cccd || r.gks) && 'CCCD hoặc giấy khai sinh', !r.diaChi && 'địa chỉ'].filter(Boolean).join(', ');
+const mstFull = () => mstRows().map(r => ({ ...r, thieu: mstThieu(r) }));
+function mstText(r) { return ['Đăng ký mã số thuế cá nhân', 'Họ tên: ' + r.ten, 'Ngày sinh: ' + F.date(r.ngaySinh), 'Quốc tịch: Việt Nam', 'CCCD/định danh: ' + (r.cccd || ''), r.gks ? 'Giấy khai sinh: ' + r.gks : '', 'Địa chỉ: ' + (r.diaChi || ''), r.nld ? 'Người nuôi dưỡng: ' + r.nld + (r.nldMst ? ' - MST ' + r.nldMst : '') : '', 'Cơ quan chi trả thu nhập: ' + (curCo().ten || '') + (curCo().mst ? ' - MST ' + curCo().mst : '')].filter(Boolean).join('\n'); }
+Object.assign(ACT, {
+  mstCopy: d => { const r = mstFull().find(x => (x._e || x._p) === d.id); if (!r) return; const t = mstText(r); try { navigator.clipboard.writeText(t); toast('Đã sao chép thông tin ' + esc(r.ten) + ', dán vào tờ khai trên cổng thuế', 'ok'); } catch (e) { prompt('Sao chép thông tin', t); } },
+  mstOpen: d => window.open(d.url, '_blank', 'noopener'),
+  mstEdit: d => { const e = CO().emps.find(x => x.id === d.id); if (e) return emForm(e); const p = DEPS().find(x => x.id === d.id); if (p) ptForm(p); }
+});
+const vMst = {
+  title: 'Đăng ký mã số thuế cá nhân', menu: 'Đăng ký MST cá nhân', label: 'Đăng ký MST cá nhân', icon: 'shield', desc: 'Danh sách người lao động và người phụ thuộc chưa có MST, kiểm tra đủ thông tin, xuất hồ sơ để nộp trên cổng thuế',
+  tools: () => coTools() + `<button class="btn" data-act="mstOpen" data-url="https://canhan.gdt.gov.vn">${ic('file')} Thuế điện tử cá nhân</button><button class="btn" data-act="mstOpen" data-url="https://dichvucong.gov.vn">${ic('file')} Cổng Dịch vụ công</button><button class="btn" data-act="mstOpen" data-url="https://tracuunnt.gdt.gov.vn">${ic('search')} Tra cứu MST</button>`, after: coAfter,
+  render(el) {
+    App.subtitle = shortName(curCo().ten);
+    const rows = mstFull();
+    el.innerHTML = hintBox('<b>Phần mềm lập sẵn hồ sơ, việc nộp do bạn thực hiện.</b> Cơ quan thuế yêu cầu xác thực danh tính (VNeID / OTP / tài khoản của chính người nộp thuế hoặc của đơn vị chi trả thu nhập), nên phần mềm không thể tự gửi đăng ký. Bấm biểu tượng sao chép để lấy thông tin từng người, rồi dán vào tờ khai trên Cổng thuế điện tử (mẫu 05/ĐK-TCT hoặc đăng ký cho người phụ thuộc qua đơn vị chi trả). Có CCCD gắn chip thì mã số thuế chính là số định danh cá nhân, không cần cấp mới, chỉ cần tra cứu hoặc đồng bộ.')
+      + (rows.length ? '' : hintBox('Mọi người lao động và người phụ thuộc đều đã có MST.')) + '<div id="mstTbl"></div>';
+    table($('#mstTbl', el), { id: 'mst', columns: MSTCOLS, rows, onRow: r => ACT.mstEdit({ id: r._e || r._p }), empty: 'Không còn ai thiếu MST', pageSize: 30,
+      actions: r => `<button class="ibtn" data-act="mstCopy" data-id="${r._e || r._p}" data-tip="Sao chép thông tin để dán vào tờ khai">${ic('file')}</button><button class="ibtn" data-act="mstEdit" data-id="${r._e || r._p}" data-tip="Sửa / nhập MST khi đã có">${ic('edit')}</button>` });
+  },
+  excel() { XLSX.save('Danh_sach_dang_ky_MST_' + slugName(shortName(curCo().ten)) + '_' + stamp(), [xSheet('Đăng ký MST', 'DANH SÁCH ĐĂNG KÝ MÃ SỐ THUẾ CÁ NHÂN', MSTCOLS, mstFull())]); },
+  print() { Print.report({ title: 'Danh sách đăng ký MST cá nhân', cols: MSTCOLS.map(c => ({ ...c, render: null })), rows: mstFull(), landscape: true, signs: ['Người lập biểu', 'Giám đốc'] }); }
+};
+
 App.init({
   id: 'nhansu-luong-2026', title: 'Nhân sự - Bảo hiểm', tagline: 'Hợp đồng · BHXH · Chấm công · Lương', icon: 'users', fileName: 'PhanMem_NhanSu_TienLuong_2026.html', theme: THEME,
   palette: ['#2563eb', '#f59e0b', '#10b981', '#8b5cf6', '#06b6d4', '#ef4444', '#64748b'],
   sample: sampleDB, empty: emptyDB, migrate, home: 'tq',
   counts: () => [['Nhân viên (công ty đang chọn)', CO().emps.length], ['Số công ty', DB.companies.length]],
-  nav: [{ group: 'Tổng quan', items: ['tq'] }, { group: 'Nhân sự và hợp đồng', items: ['emp', 'hd'] }, { group: 'Hàng tháng', items: ['att', 'pay', 'bh', 'bd'] }, { group: 'Thiết lập', items: ['caidat'] }],
-  views: { tq: vTq, emp: vEmp, hd: vHd, att: vAtt, pay: vPay, bh: vBh, bd: vBd, caidat: vSet }
+  nav: [{ group: 'Tổng quan', items: ['tq'] }, { group: 'Nhân sự và hợp đồng', items: ['emp', 'pt', 'mst', 'hd'] }, { group: 'Hàng tháng', items: ['att', 'pay', 'bh', 'bd'] }, { group: 'Thiết lập', items: ['caidat'] }],
+  views: { tq: vTq, emp: vEmp, pt: vPt, mst: vMst, hd: vHd, att: vAtt, pay: vPay, bh: vBh, bd: vBd, caidat: vSet }
 });
 
 </script>
